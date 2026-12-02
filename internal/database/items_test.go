@@ -14,7 +14,7 @@ import (
 
 // latestSchemaVersion - номер последней миграции схемы; initialSchemaVersion - номер начальной (сведенной) миграции.
 const (
-	latestSchemaVersion  = 41
+	latestSchemaVersion  = 42
 	initialSchemaVersion = 36
 )
 
@@ -92,7 +92,7 @@ func (e *testEnv) putStock(item ledger.ItemID, loc ledger.LocationID, cur string
 	default:
 		e.t.Fatalf("location %d holds stock in %s, not in %s", loc, locCur, cur)
 	}
-	return e.exec(`INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (?, ?, ?, ?)`,
+	return e.execStock(`INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (?, ?, ?, ?)`,
 		int64(item), int64(loc), qty, amount)
 }
 
@@ -255,7 +255,11 @@ func TestItemSchemaChecks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := env.exec(tt.q, tt.args...); err == nil || !strings.Contains(err.Error(), tt.want) {
+			exec := env.exec
+			if strings.Contains(tt.q, "item_stocks") {
+				exec = env.execStock // остатки пишутся только при обходе защиты
+			}
+			if err := exec(tt.q, tt.args...); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("err = %v, want %s", err, tt.want)
 			}
 		})
@@ -281,7 +285,7 @@ func TestItemStocksTriggers(t *testing.T) {
 	if err := env.putStock(goods.ID, loc, "USD", 5, 50); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.exec(`UPDATE item_stocks SET item_id = ?`, int64(svc.ID)); err == nil || !strings.Contains(err.Error(), "stock of a service") {
+	if err := env.execStock(`UPDATE item_stocks SET item_id = ?`, int64(svc.ID)); err == nil || !strings.Contains(err.Error(), "stock of a service") {
 		t.Errorf("move stock to a service: err = %v", err)
 	}
 	if err := env.exec(`UPDATE item SET item_type_id = 'service' WHERE id = ?`, int64(goods.ID)); err == nil ||
@@ -289,7 +293,7 @@ func TestItemStocksTriggers(t *testing.T) {
 		t.Errorf("make an item with stock a service: err = %v", err)
 	}
 	// Без остатков тип менять можно.
-	if err := env.exec(`DELETE FROM item_stocks`); err != nil {
+	if err := env.execStock(`DELETE FROM item_stocks`); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.exec(`UPDATE item SET item_type_id = 'service' WHERE id = ?`, int64(goods.ID)); err != nil {

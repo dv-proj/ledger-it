@@ -251,16 +251,16 @@ func TestItemStocksLotKey(t *testing.T) {
 	e := newItemLotEnv(t)
 	loc := int64(e.mainLocation())
 	for _, lot := range []int64{0, e.lotA} {
-		if err := e.exec(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, 1, 1)`,
+		if err := e.execStock(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, 1, 1)`,
 			e.itemA, loc, lot); err != nil {
 			t.Fatalf("stock of lot %d: %v", lot, err)
 		}
 	}
-	wantErr(t, e.exec(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, 1, 1)`,
+	wantErr(t, e.execStock(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, 1, 1)`,
 		e.itemA, loc, e.lotA), "UNIQUE")
-	wantErr(t, e.exec(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, 0, 1)`,
+	wantErr(t, e.execStock(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES (?, ?, ?, 0, 1)`,
 		e.itemA, loc, e.lotB), "CHECK")
-	if err := e.exec(`INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (?, ?, 1, 1)`, e.itemB, loc); err != nil {
+	if err := e.execStock(`INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (?, ?, 1, 1)`, e.itemB, loc); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.queryInt(`SELECT item_lot_id FROM item_stocks WHERE item_id = ?`, e.itemB); got != 0 {

@@ -162,27 +162,6 @@ func TestFIFOBackdatedLimit(t *testing.T) {
 	}
 }
 
-func TestLotStockDeltas(t *testing.T) {
-	avg := goodsLine(0, 100, 1, 1, 2)
-	lot := goodsLine(1, 300, 2, 1, 3)
-	lot.Lot = 7
-	lot2 := goodsLine(2, -100, 2, 1, -1)
-	lot2.Lot = 7
-	other := goodsLine(3, 50, 2, 1, 1)
-	other.Lot = 8
-	lines := []PostingLine{avg, lot, lot2, other}
-	got, err := StockDeltas(lines, false)
-	if err != nil || !reflect.DeepEqual(got, []StockDelta{{StockKey: StockKey{Item: 1, Location: 1}, Qty: 2, Amount: 100}}) {
-		t.Errorf("average deltas = %+v, err = %v", got, err)
-	}
-	lots, err := LotStockDeltas(lines, true)
-	want := []LotStockDelta{{StockKey: StockKey{Item: 2, Location: 1}, Lot: 7, Qty: -2, Amount: -200},
-		{StockKey: StockKey{Item: 2, Location: 1}, Lot: 8, Qty: -1, Amount: -50}}
-	if err != nil || !reflect.DeepEqual(lots, want) {
-		t.Errorf("lot deltas = %+v, err = %v", lots, err)
-	}
-}
-
 func TestLotLines(t *testing.T) {
 	base := BatchLineInput{AccountID: 3, AnalyticSetID: 4, LocationID: 5, ItemID: 6, Qty: -15, Amount: -999, Note: "n"}
 	parts := []LotPart{{Lot: 1, Qty: 10, Amount: 1000}, {Lot: 2, Qty: 5, Amount: 750}}

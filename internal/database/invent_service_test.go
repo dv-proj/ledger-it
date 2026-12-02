@@ -633,7 +633,7 @@ func TestUnpostInventJournal(t *testing.T) {
 func TestUnpostInventJournalStockSpent(t *testing.T) {
 	env := newJournalEnv(t)
 	j := env.postJ(env.newJ(env.in(env.ln(5, 1500))).ID)
-	if err := env.exec(`UPDATE item_stocks SET qty = 1, amount = 300 WHERE item_id = ?`, int64(env.item)); err != nil {
+	if err := env.execStock(`UPDATE item_stocks SET qty = 1, amount = 300 WHERE item_id = ?`, int64(env.item)); err != nil {
 		t.Fatal(err)
 	}
 	before := env.invDump()

@@ -162,11 +162,11 @@ func TestSchemaTriggers(t *testing.T) {
 			"invent_trans_service_update,invent_trans_sign_insert,invent_trans_sign_update,item_group_account_kind_update,"+
 			"item_group_cost_account_insert,item_group_cost_account_update,"+
 			"item_group_expense_account_insert,item_group_expense_account_update,item_group_income_account_insert,item_group_income_account_update,"+
-			"item_lot_no_update,item_stocks_service_insert,item_stocks_service_update,item_type_expensed_update,item_type_service_invent_update,"+
+			"item_lot_no_update,item_stocks_guard_delete,item_stocks_guard_insert,item_stocks_guard_update,item_stocks_service_insert,item_stocks_service_update,item_type_expensed_update,item_type_service_invent_update,"+
 			"item_type_service_update,item_type_vendor_expensed_update,ledger_accounts_balance_insert,ledger_accounts_balance_update,"+
 			"ledger_accounts_virtual_update,"+
 			"ledger_batch_auto_delete,ledger_batch_auto_insert,ledger_batch_auto_update,"+
-			"ledger_batch_period_closed_insert,ledger_batch_period_closed_update,ledger_trans_account_balance,ledger_trans_auto_delete,"+
+			"ledger_batch_period_closed_insert,ledger_batch_period_closed_update,ledger_trans_account_balance,ledger_trans_account_stock,ledger_trans_auto_delete,"+
 			"ledger_trans_auto_insert,ledger_trans_auto_update,ledger_trans_virtual_insert,ledger_trans_virtual_update,"+
 			"location_account_insert,location_account_locked,location_account_update,"+
 			"period_close_setting_account_kind_update,period_close_setting_kind_insert,period_close_setting_kind_update,"+

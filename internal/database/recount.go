@@ -12,8 +12,8 @@ import (
 )
 
 // Пересчет остатков по проведенной истории. Остатки счетов (ledger_accounts.balance) и номенклатуры (item_stocks) -
-// производные данные: проведение прибавляет к ним итоги проводок, снятие проведения вычитает (остатки счетов - триггеры
-// БД, номенклатуры - applyLineStocks). Поэтому они
+// производные данные: проведение прибавляет к ним итоги проводок, снятие проведения вычитает (триггеры БД
+// ledger_batch_posted_balance и ledger_batch_posted_stock). Поэтому они
 // полностью восстанавливаются из проводок проведенных операций (ledger_batch.posted = 1): сумма складывается,
 // порядок операций не важен. Проводки и операции процедуры не меняют; ограничения БД (CHECK и др.) не обходятся.
 
@@ -75,7 +75,7 @@ type stockSum struct {
 
 // postedStockSQL - итоги проводок-ТМЦ проведенных операций по (номенклатура, место, партия). Условия те же, что у
 // ledger.PostingLine.AffectsStock: выбраны номенклатура-ТМЦ (не услуга), место хранения и счет; партия NULL - строка
-// средней (0). Нулевые итоги пропускаются, как в ledger.StockDeltas и ledger.LotStockDeltas.
+// средней (0). Нулевые итоги пропускаются, как в триггере ledger_batch_posted_stock.
 const postedStockSQL = `SELECT t.item_id, t.location_id, ifnull(t.item_lot_id, 0), sum(t.qty), sum(t.amount)
 	FROM ledger_trans t JOIN ledger_batch b ON b.id = t.ledger_batch_id JOIN item i ON i.id = t.item_id
 	WHERE b.posted = 1 AND i.item_type_id = 'item' AND t.location_id IS NOT NULL AND t.ledger_account_id IS NOT NULL
@@ -102,11 +102,13 @@ func readStockSums(ctx context.Context, q rowsQueryer, query string) (map[stockS
 // RecountItemStocks пересчитывает остатки номенклатуры (item_stocks) по проведенным проводкам-ТМЦ: итоги количества и
 // стоимости по (номенклатура, место, партия); строки без партии (item_lot_id = 0) - средняя, с партией - остатки
 // партий FIFO. Остатки восстанавливаются полностью: любое движение остатка создает только проведение проводок
-// с номенклатурой, местом и счетом (applyLineStocks), а партия строки хранится в ledger_trans.item_lot_id.
+// с номенклатурой, местом и счетом (триггер ledger_batch_posted_stock), а партия строки хранится в
+// ledger_trans.item_lot_id.
 // Отсутствующая строка равна 0/0. В режиме RecountFix строка приводится к итогу: нет строки - создается, строка
 // партии с нулевым итогом удаляется (как при проведении), строка средней обнуляется и остается (как при снятии
-// проведения). Ограничения CHECK и триггеры item_stocks не обходятся: если итог истории недопустим как остаток,
-// исправление отклоняется ошибкой и ничего не меняет. Все в одной транзакции.
+// проведения). Исправление пишет строки при действующем обходе защиты остатков (withStockBypass); ограничения CHECK
+// не обходятся: если итог истории недопустим как остаток, исправление отклоняется ошибкой и ничего не меняет. Все в
+// одной транзакции.
 func (s *Service) RecountItemStocks(ctx context.Context, mode ledger.RecountMode) (ledger.StockRecount, error) {
 	res, _, err := inTx(ctx, s, "item stocks recount", func(tx *sql.Tx) (ledger.StockRecount, []ledger.Violation, error) {
 		var res ledger.StockRecount
@@ -119,11 +121,16 @@ func (s *Service) RecountItemStocks(ctx context.Context, mode ledger.RecountMode
 			return res, nil, fmt.Errorf("read item stocks: %w", err)
 		}
 		res.Checked, res.Diffs = stockDiffsOf(want, have)
-		if mode == ledger.RecountFix {
-			for _, d := range res.Diffs {
-				if err = fixStockRow(ctx, tx, d, have); err != nil {
-					return res, nil, err
+		if mode == ledger.RecountFix && len(res.Diffs) > 0 {
+			if err = withStockBypass(ctx, tx, func() error {
+				for _, d := range res.Diffs {
+					if ferr := fixStockRow(ctx, tx, d, have); ferr != nil {
+						return ferr
+					}
 				}
+				return nil
+			}); err != nil {
+				return res, nil, err
 			}
 		}
 		return res, nil, nil

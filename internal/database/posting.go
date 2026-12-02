@@ -13,9 +13,9 @@ import (
 )
 
 // postingHandlers - типы операций, которые можно провести; тип без записи провести нельзя. Действие проведения у всех
-// типов одно: остаток номенклатуры в месте хранения меняется на количество и сумму проводок-ТМЦ (applyLineStocks), а
-// остаток счета каждой проводки (в том числе по торговому счету) - на ее сумму; остатки счетов меняет триггер БД
-// ledger_batch_posted_balance при смене признака проведения (setPosted).
+// типов одно: остаток номенклатуры в месте хранения меняется на количество и сумму проводок-ТМЦ, а остаток счета
+// каждой проводки (в том числе по торговому счету) - на ее сумму; остатки меняют триггеры БД
+// ledger_batch_posted_stock и ledger_batch_posted_balance при смене признака проведения (setPosted).
 var postingHandlers = map[ledger.OperationID]struct{}{
 	ledger.General:                 {},
 	ledger.CurrencyExchange:        {},
@@ -169,10 +169,7 @@ func postBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.V
 			return nil, err
 		}
 	}
-	if vs, err = applyLineStocks(ctx, tx, lines, false); err != nil || len(vs) > 0 {
-		return vs, err
-	}
-	return nil, setPosted(ctx, tx, id, true)
+	return setPosted(ctx, tx, id, true)
 }
 
 // batchLockViolations проверяет запрет изменений для операции с заголовком h: операция с моментом не позже границы
@@ -185,29 +182,43 @@ func batchLockViolations(ctx context.Context, q queryer, h batchHeader) ([]ledge
 	return periodLockViolations(ctx, q, h.DateTime)
 }
 
-// setPosted ставит или снимает признак проведения операции; триггер ledger_batch_posted_balance при этом прибавляет
-// суммы проводок к остаткам их счетов (при снятии - вычитает). Переполнение остатка - ошибка ledger.ErrAmountOverflow.
-func setPosted(ctx context.Context, tx *sql.Tx, id ledger.BatchID, posted bool) error {
+// setPosted ставит или снимает признак проведения операции; триггеры при этом прибавляют итоги проводок-ТМЦ к
+// остаткам номенклатуры (ledger_batch_posted_stock) и суммы проводок к остаткам их счетов
+// (ledger_batch_posted_balance), при снятии - вычитают. Отказ остатка номенклатуры (недопустимый остаток,
+// переполнение) возвращается нарушением (stockTriggerViolations), переполнение остатка счета - ошибкой
+// ledger.ErrAmountOverflow.
+func setPosted(ctx context.Context, tx *sql.Tx, id ledger.BatchID, posted bool) ([]ledger.Violation, error) {
 	flag := 0
 	if posted {
 		flag = 1
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE ledger_batch SET posted = ? WHERE id = ?`, flag, int64(id)); err != nil {
-		return fmt.Errorf("mark batch %d posted = %d: %w", id, flag, balanceOverflowError(err))
+		if vs, verr := stockTriggerViolations(ctx, tx, err, !posted); verr != nil || len(vs) > 0 {
+			return vs, verr
+		}
+		return nil, fmt.Errorf("mark batch %d posted = %d: %w", id, flag, balanceOverflowError(err))
 	}
-	return nil
+	return nil, nil
 }
 
 // withBalanceBypass выполняет fn при действующем обходе защиты остатков счетов (ledger_balance_bypass, строка
-// 'manual'): строка вставляется перед fn и удаляется после нее (в том числе при ошибке fn); фиксацию с оставшейся
-// строкой отклоняет отложенный внешний ключ. Вызывать только из кода, который пишет остаток сам (пересчет остатков).
+// 'manual'). Вызывать только из кода, который пишет остаток сам (пересчет остатков).
 func withBalanceBypass(ctx context.Context, tx *sql.Tx, fn func() error) error {
-	if _, err := tx.ExecContext(ctx, `INSERT INTO ledger_balance_bypass (id) VALUES ('manual')`); err != nil {
-		return fmt.Errorf("enable account balance bypass: %w", err)
+	return withBypassRow(ctx, tx, "ledger_balance_bypass", "account balance", fn)
+}
+
+// withBypassRow выполняет fn при строке 'manual' в таблице обхода table (ledger_balance_bypass, item_stocks_bypass):
+// строка вставляется перед fn и удаляется после нее (в том числе при ошибке fn); фиксацию с оставшейся строкой
+// отклоняет отложенный внешний ключ таблицы. what - название защиты для текста ошибки.
+func withBypassRow(ctx context.Context, tx *sql.Tx, table, what string, fn func() error) error {
+	//nolint:gosec // таблица - константа вызывающего
+	if _, err := tx.ExecContext(ctx, `INSERT INTO `+table+` (id) VALUES ('manual')`); err != nil {
+		return fmt.Errorf("enable %s bypass: %w", what, err)
 	}
 	fnErr := fn()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM ledger_balance_bypass WHERE id = 'manual'`); err != nil && fnErr == nil {
-		return fmt.Errorf("disable account balance bypass: %w", err)
+	//nolint:gosec // таблица - константа вызывающего
+	if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = 'manual'`); err != nil && fnErr == nil {
+		return fmt.Errorf("disable %s bypass: %w", what, err)
 	}
 	return fnErr
 }
@@ -228,8 +239,8 @@ func balanceOverflowError(err error) error {
 	return err
 }
 
-// UnpostBatch снимает проведение в одной транзакции: отменяет действие операции (остатки
-// счетов и номенклатуры) и снимает признак. Проводки, их партии FIFO, партии операции и курс остаются (прежний
+// UnpostBatch снимает проведение в одной транзакции: снимает признак, триггеры отменяют действие операции (остатки
+// счетов и номенклатуры). Проводки, их партии FIFO, партии операции и курс остаются (прежний
 // перезаписанный курс не восстанавливается).
 // Непроведенная операция и операция автоматического типа - нарушения, неизвестный id - ErrBatchNotFound.
 func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Batch, []ledger.Violation, error) {
@@ -246,7 +257,7 @@ func (s *Service) UnpostBatch(ctx context.Context, id ledger.BatchID) (ledger.Ba
 }
 
 // unpostBatchTx снимает проведение операции в транзакции tx без фиксации (проверки партий FIFO -
-// fifoUnpostViolations, обработчик типа, признак; проводки не меняются). Тот же
+// fifoUnpostViolations, обработчик типа, признак с остатками - setPosted; проводки не меняются). Тот же
 // путь использует отмена разноски всех документов и отмена закрытия периода; проверку автоматического типа делает
 // вызывающий. Операция в закрытом периоде - нарушение error.period_closed (batchLockViolations).
 func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger.Violation, error) {
@@ -270,10 +281,7 @@ func unpostBatchTx(ctx context.Context, tx *sql.Tx, id ledger.BatchID) ([]ledger
 	if vs, ferr := fifoUnpostViolations(ctx, tx, id, h.DateTime, lines); ferr != nil || len(vs) > 0 {
 		return vs, ferr
 	}
-	if vs, herr := applyLineStocks(ctx, tx, lines, true); herr != nil || len(vs) > 0 {
-		return vs, herr
-	}
-	return nil, setPosted(ctx, tx, id, false)
+	return setPosted(ctx, tx, id, false)
 }
 
 // upsertRate сохраняет курс, следующий из операции, только если у пары еще нет ни одного курса с date_time не позже

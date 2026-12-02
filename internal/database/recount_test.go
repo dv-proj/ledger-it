@@ -156,7 +156,7 @@ func TestRecountItemStocksAverage(t *testing.T) {
 		fmt.Sprintf(`UPDATE item_stocks SET qty = 1, amount = 1 WHERE item_id = %d AND location_id = %d`, ink, env.other),
 		fmt.Sprintf(`INSERT INTO item_stocks (item_id, location_id, qty, amount) VALUES (%d, %d, 2, 20)`, ink, loc.ID),
 	} {
-		if err = env.exec(q); err != nil {
+		if err = env.execStock(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -248,8 +248,9 @@ func TestRecountItemStocksLots(t *testing.T) {
 	move(b3, l1, -4, -400)
 	move(b3, l2, -5, -500) // партия l2 израсходована полностью
 	move(draft, l3, 1, 10)
+	// Признак ставится при обходе остатков: триггер проведения их не создает.
 	for _, b := range []int64{b1, b2, b3} {
-		env.setPosted(ledger.BatchID(b))
+		env.setPostedWithoutStocks(ledger.BatchID(b))
 	}
 	// Остатков нет вообще: проверка находит строки партии l1 и средней, исправление создает их.
 	r := env.recountStocks(ledger.RecountCheck)
@@ -264,7 +265,7 @@ func TestRecountItemStocksLots(t *testing.T) {
 		t.Fatal("check mode must not change stocks")
 	}
 	// Порча: неверная партия, лишняя строка израсходованной партии (должна исчезнуть), строка партии черновика.
-	if err := env.exec(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES
+	if err := env.execStock(`INSERT INTO item_stocks (item_id, location_id, item_lot_id, qty, amount) VALUES
 		(?, ?, ?, 3, 30), (?, ?, ?, 1, 5), (?, ?, ?, 1, 10)`, pen, main, l1, pen, main, l2, pen, main, l3); err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +292,7 @@ func TestRecountItemStocksLots(t *testing.T) {
 func TestRecountItemStocksInvalidHistory(t *testing.T) {
 	env := newStockEnv(t)
 	b := env.newBatch(env.stockLine(cGoods, -100, env.pen.ID, env.main, -1), env.line(cChecking, 100))
-	env.setPosted(b)
+	env.setPostedWithoutStocks(b)
 	if r := env.recountStocks(ledger.RecountCheck); len(r.Diffs) != 1 {
 		t.Fatalf("check diffs = %v", stockDiffs(r))
 	}
