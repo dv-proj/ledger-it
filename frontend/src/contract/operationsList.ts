@@ -11,6 +11,7 @@ import {useShell} from '@/shell/store'
 import {contractTerms} from './amend'
 import type {OperationCopy} from './operationForm'
 import {isLedgerOperation, operationRows} from './operationRows'
+import {contractsPosition} from './contractsPosition'
 
 // Состояние нижней части вкладки договоров: операции выбранного договора - список с сервера, выбор, действия над выбранной операцией.
 // contract - выбранный договор (undefined - не выбран); список перечитывается при смене договора.
@@ -21,6 +22,10 @@ export function useOperationsList(contract: () => Contract | undefined, onChange
 
   const batches = ref<ContractBatch[]>([])
   const selectedId = ref('')
+  watch(selectedId, (id) => {
+    const c = contract()
+    if (id && c) Object.assign(contractsPosition, {operationId: id, operationContractId: c.id})
+  }, {flush: 'sync'})
   const loading = ref(false)
   const loaded = ref(false)
   const violationsView = ref<ViolationsView | null>(null)
@@ -52,7 +57,8 @@ export function useOperationsList(contract: () => Contract | undefined, onChange
       if (seq !== loadSeq) return
       batches.value = res.batches
       loaded.value = true
-      const want = preferId ?? selectedId.value
+      const remembered = contractsPosition.operationContractId === c.id ? contractsPosition.operationId : ''
+      const want = preferId ?? (selectedId.value || remembered)
       // Если прежнего выбора нет, выделяется первая строка (для команд по горячим клавишам)
       selectedId.value = res.batches.some((b) => b.id === want) ? want : (rows.value[0]?.id ?? '')
     } catch (err) {

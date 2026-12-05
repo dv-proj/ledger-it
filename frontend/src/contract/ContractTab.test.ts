@@ -983,4 +983,26 @@ describe('ContractTab', () => {
       expect(isDisabled(w, ['op-duplicate'])).toEqual([false])
     })
   })
+
+  // Вкладка создается заново при каждой активации
+  it('returns to the selected contract and operation when the tab is created again', async () => {
+    vi.mocked(contractService.listContracts).mockResolvedValue({contracts: [draft, open, closed]})
+    vi.mocked(contractService.listContractBatches).mockResolvedValue({batches: [openOp, plain, postedPayout, draftOp]})
+    const w = await mountTab()
+    await rowsOf(w)[1]!.trigger('click')
+    await flushPromises()
+    await opRowsOf(w)[2]!.trigger('click')
+    w.unmount()
+    mounted.pop()
+    const again = await mountTab()
+    expect(rowsOf(again)[1]!.classes()).toContain('selected')
+    expect(opRowsOf(again)[2]!.classes()).toContain('selected')
+    // Другая БД сбрасывает позицию
+    again.unmount()
+    mounted.pop()
+    resetContractFilter()
+    const fresh = await mountTab()
+    expect(rowsOf(fresh)[0]!.classes()).toContain('selected')
+    expect(opRowsOf(fresh)[0]!.classes()).toContain('selected')
+  })
 })

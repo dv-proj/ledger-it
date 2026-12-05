@@ -15,6 +15,7 @@ import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
+import {resetTabPosition, useTabPosition} from '@/tabs/position'
 import {EMPTY_SALES_FILTER, type SalesFilter, toSalesRequest} from './filter'
 import {salesLineRows, salesRows} from './rows'
 import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
@@ -27,6 +28,7 @@ const filter = reactive<SalesFilter>({...EMPTY_SALES_FILTER})
 let rangeSet = false
 
 export function resetSalesFilter(): void {
+  resetTabPosition('sales')
   Object.assign(filter, EMPTY_SALES_FILTER)
   rangeSet = false
 }
@@ -44,6 +46,7 @@ export function useSalesList() {
   const analyticSets = ref<AnalyticSet[]>([])
   const locations = ref<Location[]>([])
   const selectedId = ref('')
+  const wantedId = useTabPosition('sales', selectedId)
   const loading = ref(false)
   const loaded = ref(false)
   const violationsView = ref<ViolationsView | null>(null)
@@ -80,7 +83,7 @@ export function useSalesList() {
       if (seq !== loadSeq) return
       tables.value = res.sales_tables
       loaded.value = true
-      const want = preferId ?? selectedId.value
+      const want = preferId ?? wantedId()
       selectedId.value = res.sales_tables.some((x) => x.id === want) ? want : ''
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)

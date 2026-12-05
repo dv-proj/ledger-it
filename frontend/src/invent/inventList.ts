@@ -9,6 +9,7 @@ import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
+import {resetTabPosition, useTabPosition} from '@/tabs/position'
 import {duplicateNote, inventDuplicateInput, runDuplicate} from '@/docform/duplicate'
 import {EMPTY_INVENT_FILTER, type InventFilter, toInventRequest} from './filter'
 import {inventLineRows, inventRows} from './rows'
@@ -23,6 +24,7 @@ const filter = reactive<InventFilter>(emptyFilter())
 let rangeSet = false
 
 export function resetInventFilter(): void {
+  resetTabPosition('invent')
   Object.assign(filter, emptyFilter())
   rangeSet = false
 }
@@ -39,6 +41,7 @@ export function useInventList() {
   const journals = ref<InventJournal[]>([])
   const operations = ref<InventOperation[]>([])
   const selectedId = ref('')
+  const wantedId = useTabPosition('invent', selectedId)
   const loading = ref(false)
   const loaded = ref(false)
   const violationsView = ref<ViolationsView | null>(null)
@@ -71,7 +74,7 @@ export function useInventList() {
       if (seq !== loadSeq) return
       journals.value = res.journals
       loaded.value = true
-      const want = preferId ?? selectedId.value
+      const want = preferId ?? wantedId()
       selectedId.value = res.journals.some((j) => j.id === want) ? want : ''
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)

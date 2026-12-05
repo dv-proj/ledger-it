@@ -13,6 +13,7 @@ import {t, type MessageKey, useI18n} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {createParamsSaver, loadReportParams} from '@/reports/reportParams'
 import {useShell} from '@/shell/store'
+import {resetTabPosition, useTabPosition} from '@/tabs/position'
 import {accountOptions, findByCode} from './accounts'
 import {type BatchFilter, EMPTY_BATCH_FILTER, toBatchRequest} from './filter'
 import {applyBatchFilterCodes, BATCH_FILTER_PARAMS, toBatchFilterCodes} from './filterParams'
@@ -32,6 +33,7 @@ let generation = 0
 const saver = createParamsSaver(BATCH_FILTER_PARAMS, (err) => useDialogs().showError(err))
 
 export function resetBatchFilter(): void {
+  resetTabPosition('batches')
   saver.reset()
   Object.assign(filter, emptyFilter())
   filterLoaded = false
@@ -71,6 +73,7 @@ export function useBatchesList() {
   const analyticSets = ref<AnalyticSet[]>([])
   const operations = ref<Operation[]>([])
   const selectedId = ref('')
+  const wantedId = useTabPosition('batches', selectedId)
   const loading = ref(false)
   const loaded = ref(false)
   const violationsView = ref<ViolationsView | null>(null)
@@ -109,7 +112,7 @@ export function useBatchesList() {
       if (seq !== loadSeq) return
       batches.value = res.batches
       loaded.value = true
-      const want = preferId ?? selectedId.value
+      const want = preferId ?? wantedId()
       selectedId.value = res.batches.some((b) => b.id === want) ? want : ''
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)

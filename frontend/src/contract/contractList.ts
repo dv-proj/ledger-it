@@ -17,6 +17,7 @@ import {EMPTY_CONTRACT_FILTER, type ContractFilter, toContractRequest} from './f
 import {enumLabel} from './labels'
 import {contractRows} from './rows'
 import {dateToApi} from './dates'
+import {resetContractsPosition, contractsPosition} from './contractsPosition'
 
 // Пауза после правки фильтра перед повторным запросом
 export const CONTRACT_FILTER_DEBOUNCE_MS = 250
@@ -26,6 +27,7 @@ const filter = reactive<ContractFilter>({...EMPTY_CONTRACT_FILTER})
 
 export function resetContractFilter(): void {
   Object.assign(filter, EMPTY_CONTRACT_FILTER)
+  resetContractsPosition()
 }
 
 watch(useShell().dbPath, resetContractFilter)
@@ -41,6 +43,7 @@ export function useContractList() {
   const kinds = enums.contractKinds
   const states = enums.contractStates
   const selectedId = ref('')
+  watch(selectedId, (id) => void (id && (contractsPosition.contractId = id)), {flush: 'sync'})
   const loading = ref(false)
   const loaded = ref(false)
   const violationsView = ref<ViolationsView | null>(null)
@@ -71,7 +74,7 @@ export function useContractList() {
       if (seq !== loadSeq) return
       contracts.value = res.contracts
       loaded.value = true
-      const want = preferId ?? selectedId.value
+      const want = preferId ?? (selectedId.value || contractsPosition.contractId)
       // Если прежнего выбора нет, выделяется первый договор списка
       selectedId.value = res.contracts.some((c) => c.id === want) ? want : (res.contracts[0]?.id ?? '')
     } catch (err) {

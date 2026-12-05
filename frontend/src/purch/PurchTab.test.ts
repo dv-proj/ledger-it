@@ -370,4 +370,14 @@ describe('PurchTab', () => {
     await flushPromises()
     expect(purchService.createPurchTable).toHaveBeenCalledTimes(1)
   })
+
+  // Вкладка создается заново при каждой активации
+  it('returns to the selected row when the tab is created again', async () => {
+    const w = await mountTab()
+    await rowsOf(w)[1]!.trigger('click')
+    w.unmount()
+    mounted.pop()
+    const again = await mountTab()
+    expect(rowsOf(again)[1]!.classes()).toContain('selected')
+  })
 })

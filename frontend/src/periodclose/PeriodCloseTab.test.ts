@@ -5,6 +5,7 @@ import {resetRevisions, revisionOf} from '@/catalog/revisions'
 import {useDialogs} from '@/dialogs/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {resetTabPosition} from '@/tabs/position'
 import {openTrialBalanceTab} from '@/reports/openTab'
 import PeriodCloseTab from './PeriodCloseTab.vue'
 import {closeAccounts, periodClose, preview, settings, total, uzs, violation} from './testData'
@@ -43,6 +44,7 @@ describe('PeriodCloseTab', () => {
     vi.resetAllMocks()
     setLanguage('en_US')
     resetRevisions()
+    resetTabPosition('period_close')
     const dialogs = useDialogs()
     dialogs.closeMessage()
     dialogs.answerConfirm(false)
@@ -136,5 +138,15 @@ describe('PeriodCloseTab', () => {
     expect(document.body.textContent).toContain('Closing not reopened')
     expect(document.body.textContent).toContain('There are no period closes.')
     expect(rowsOf(w)).toHaveLength(2)
+  })
+
+  // Вкладка создается заново при каждой активации
+  it('returns to the selected row when the tab is created again', async () => {
+    const w = await mountTab()
+    await rowsOf(w)[1]!.trigger('click')
+    w.unmount()
+    mounted.pop()
+    const again = await mountTab()
+    expect(rowsOf(again)[1]!.classes()).toContain('selected')
   })
 })

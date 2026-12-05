@@ -14,6 +14,7 @@ import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {isBoundValid} from '@/rates/filter'
 import {useShell} from '@/shell/store'
+import {resetTabPosition, useTabPosition} from '@/tabs/position'
 import {EMPTY_MOVEMENT_FILTER, type MovementFilter, toMovementRequest} from './filter'
 import {movementRows} from './rows'
 import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
@@ -32,6 +33,7 @@ const filter = reactive<MovementFilter>({...EMPTY_MOVEMENT_FILTER})
 let rangeSet = false
 
 export function resetMovementFilter(): void {
+  resetTabPosition('account_movement')
   Object.assign(filter, EMPTY_MOVEMENT_FILTER)
   rangeSet = false
 }
@@ -48,6 +50,7 @@ export function useMovementList() {
   const docs = ref<AccountMovement[]>([])
   const accounts = ref<Account[]>([])
   const selectedId = ref('')
+  const wantedId = useTabPosition('account_movement', selectedId)
   const loading = ref(false)
   const loaded = ref(false)
   const violationsView = ref<ViolationsView | null>(null)
@@ -80,7 +83,7 @@ export function useMovementList() {
       if (seq !== loadSeq) return
       docs.value = res.account_movements
       loaded.value = true
-      const want = preferId ?? selectedId.value
+      const want = preferId ?? wantedId()
       selectedId.value = res.account_movements.some((x) => x.id === want) ? want : ''
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)

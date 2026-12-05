@@ -14,6 +14,7 @@ import {isBoundValid} from '@/rates/filter'
 import {t, type MessageKey} from '@/i18n'
 import {defaultDateRange} from '@/rates/defaultRange'
 import {useShell} from '@/shell/store'
+import {resetTabPosition, useTabPosition} from '@/tabs/position'
 import {EMPTY_EXCHANGE_FILTER, type ExchangeFilter, toExchangeRequest} from './filter'
 import {exchangeRows} from './rows'
 import {reformatFilterDatesOnFormatChange} from '@/docform/filterDates'
@@ -26,6 +27,7 @@ const filter = reactive<ExchangeFilter>({...EMPTY_EXCHANGE_FILTER})
 let rangeSet = false
 
 export function resetExchangeFilter(): void {
+  resetTabPosition('exchanges')
   Object.assign(filter, EMPTY_EXCHANGE_FILTER)
   rangeSet = false
 }
@@ -43,6 +45,7 @@ export function useExchangesList() {
   const accounts = ref<Account[]>([])
   const analyticSets = ref<AnalyticSet[]>([])
   const selectedId = ref('')
+  const wantedId = useTabPosition('exchanges', selectedId)
   const loading = ref(false)
   const loaded = ref(false)
   const violationsView = ref<ViolationsView | null>(null)
@@ -73,7 +76,7 @@ export function useExchangesList() {
       if (seq !== loadSeq) return
       exchanges.value = res.exchanges
       loaded.value = true
-      const want = preferId ?? selectedId.value
+      const want = preferId ?? wantedId()
       selectedId.value = res.exchanges.some((e) => e.id === want) ? want : ''
     } catch (err) {
       if (seq === loadSeq) dialogs.showError(err)

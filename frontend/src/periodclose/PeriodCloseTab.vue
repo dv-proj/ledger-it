@@ -13,6 +13,7 @@ import {hotkeyHint} from '@/dialogs/hotkeyHint'
 import {useDialogs} from '@/dialogs/store'
 import {useI18n} from '@/i18n'
 import {useShell} from '@/shell/store'
+import {useTabPosition} from '@/tabs/position'
 import {useColumnWidths} from '@/table/useColumnWidths'
 import PeriodCloseDialog from './PeriodCloseDialog.vue'
 import {closePeriodRange, periodCloseRows} from './rows'
@@ -26,6 +27,7 @@ const dialogs = useDialogs()
 const items = ref<PeriodClose[]>([])
 const closedThrough = ref('0')
 const selectedId = ref('')
+const wantedId = useTabPosition('period_close', selectedId)
 const loading = ref(false)
 const loaded = ref(false)
 const editor = ref(false)
@@ -69,7 +71,8 @@ async function reload(): Promise<void> {
     items.value = res.period_closes
     closedThrough.value = res.closed_through
     loaded.value = true
-    if (!res.period_closes.some((x) => x.id === selectedId.value)) selectedId.value = res.period_closes[0]?.id ?? ''
+    const want = wantedId()
+    selectedId.value = res.period_closes.some((x) => x.id === want) ? want : (res.period_closes[0]?.id ?? '')
   } catch (err) {
     if (seq === loadSeq) dialogs.showError(err)
   } finally {
