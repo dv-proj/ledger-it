@@ -20,7 +20,7 @@ func dueString(d *RemindDue) string {
 
 func notifyIn(n int) *int { return &n }
 
-// Ближайшая невыполненная дата договора и дата уведомления: сопоставление проведенных операций с плановыми датами.
+// Ближайшая невыполненная дата договора и дата уведомления: проведенная операция отбрасывает даты не позже нее.
 func TestContractRemindDue(t *testing.T) {
 	month10 := func(notify *int) ContractRemindRule {
 		return ContractRemindRule{Operation: ContractOpPayment, Period: RemindMonth, DayNo: 10, NotifyDays: notify}
@@ -39,15 +39,15 @@ func TestContractRemindDue(t *testing.T) {
 	}{
 		{"all done, next in the future", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
 			[]int64{20260310, 20260110, 20260210}, nil, 20260320, "payment 20260410", ""},
-		{"early operations", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
-			[]int64{20260108, 20260203, 20260301}, nil, 20260320, "payment 20260410", ""},
+		{"an early operation does not close its date", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
+			[]int64{20260108, 20260203, 20260308}, nil, 20260309, "payment 20260310", "payment 20260310"},
 		{"late operations", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
 			[]int64{20260115, 20260210, 20260312}, nil, 20260320, "payment 20260410", ""},
-		{"missing date is overdue", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
-			[]int64{20260110, 20260310}, nil, 20260320, "payment 20260210 overdue", "payment 20260210 overdue"},
-		{"one operation closes one date", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
+		{"a later operation resets missed dates", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
+			[]int64{20260110, 20260310}, nil, 20260320, "payment 20260410", ""},
+		{"missed date after the last operation is overdue", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
 			[]int64{20260209}, nil, 20260320, "payment 20260210 overdue", "payment 20260210 overdue"},
-		{"two operations on one date close one date", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
+		{"two operations on one date", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
 			[]int64{20260110, 20260110}, nil, 20260120, "payment 20260210", ""},
 		{"nothing done yet", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
 			nil, nil, 20260107, "payment 20260110", "payment 20260110"},
@@ -59,7 +59,7 @@ func TestContractRemindDue(t *testing.T) {
 			[]int64{20260110, 20260210}, nil, 20260320, "", ""},
 		{"end date: last date open", ContractOpen, 20260101, 20260228, []ContractRemindRule{month10(three)}, 20260105,
 			[]int64{20260110}, nil, 20260320, "payment 20260210 overdue", "payment 20260210 overdue"},
-		{"end date: a late operation closes the last date", ContractOpen, 20260101, 20260228, []ContractRemindRule{month10(three)},
+		{"end date: a late operation after the last date", ContractOpen, 20260101, 20260228, []ContractRemindRule{month10(three)},
 			20260105, []int64{20260110, 20260227}, nil, 20260320, "", ""},
 		{"notify window: in", ContractOpen, 20260101, 0, []ContractRemindRule{month10(three)}, 20260105,
 			[]int64{20260110, 20260210, 20260310}, nil, 20260407, "payment 20260410", "payment 20260410"},
@@ -88,6 +88,9 @@ func TestContractRemindDue(t *testing.T) {
 		{"every day for years", ContractOpen, 20200101, 0, []ContractRemindRule{
 			{Operation: ContractOpPayment, Period: RemindDays, DayNo: 1}}, 20200101,
 			[]int64{20200102}, nil, 20261129, "payment 20200103 overdue", ""},
+		{"days rule keeps its grid after missed dates", ContractOpen, 20260831, 20270111, []ContractRemindRule{
+			{Operation: ContractOpPayment, Period: RemindDays, DayNo: 7, NotifyDays: three}}, 20260831,
+			[]int64{20261205, 20261130}, nil, 20261205, "payment 20261207", "payment 20261207"},
 		{"the start day is not a planned date", ContractOpen, 20260930, 0, []ContractRemindRule{
 			{Operation: ContractOpPayment, Period: RemindMonth, DayNo: 30, NotifyDays: three}}, 20260930,
 			[]int64{20261031}, nil, 20261129, "payment 20261130", "payment 20261130"},

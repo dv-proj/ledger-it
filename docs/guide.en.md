@@ -265,7 +265,7 @@ Small accounts (below 1%) are gathered into "Other", accounts with a negative to
 
 ### Upcoming contract operations
 
-For open contracts with reminder rules — the nearest outstanding planned operation: date, contract kind, operation, analytics, notes. Overdue dates are highlighted. The "Only within the notify range" flag keeps the contracts that are due for a reminder. A planned date counts as done when an operation of that kind is posted for it; drafts do not count.
+For open contracts with reminder rules — the nearest outstanding planned operation: date, contract kind, operation, analytics, notes. Overdue dates are highlighted. The "Only within the notify range" flag keeps the contracts that are due for a reminder. A posted operation resets the count: the nearest date is the first scheduled date after the latest operation of that kind, and dates missed before it are not shown. An operation posted before a scheduled date does not close that date. Drafts do not count.
 
 ## General rules
 
