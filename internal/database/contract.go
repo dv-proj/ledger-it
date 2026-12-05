@@ -126,6 +126,7 @@ func contractSelect() string {
 	        c.id, c.symbol, c.name, c.denom,
 	        ifnull(d.date_start, 0), ifnull(d.date_end, 0), d.note,
 	        EXISTS (SELECT 1 FROM contract_batch b WHERE b.contract_id = d.id),
+	        EXISTS (SELECT 1 FROM contract_batch b WHERE b.contract_id = d.id AND b.posted = 1 AND b.ledger_batch_id IS NOT NULL),
 	        ` + contractBalanceSQL() + `
 	FROM contract_table d
 	JOIN contract_kind ck ON ck.id = d.kind_id
@@ -149,7 +150,7 @@ func loadContracts(ctx context.Context, q dbReader, where string, args ...any) (
 		dst := append([]any{&c.ID}, set.dest()...)
 		if err = rows.Scan(append(dst, &kind, &c.Kind.Label, &state, &c.State.Label,
 			&c.Currency.ID, &c.Currency.Symbol, &c.Currency.Name, &c.Currency.Denom, &c.DateStart, &c.DateEnd, &c.Note,
-			&c.HasOperations, &c.Balance)...); err != nil {
+			&c.HasOperations, &c.HasPostedLedgerOperations, &c.Balance)...); err != nil {
 			return nil, fmt.Errorf("scan contract: %w", err)
 		}
 		c.AnalyticSet = set.ref()
@@ -329,8 +330,7 @@ func saveContractTx(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in le
 			return ledger.Contract{}, nil, nil, err
 		}
 		if cur.State.ID != ledger.ContractDraft {
-			c, lockedVs, lerr := saveLockedContract(ctx, tx, cur, in)
-			return c, nil, lockedVs, lerr
+			return saveLockedContract(ctx, tx, cur, in, confirmWarnings)
 		}
 	}
 	checkVs, err := contractCheckViolations(ctx, tx, id, in)
@@ -347,6 +347,9 @@ func saveContractTx(ctx context.Context, tx *sql.Tx, id ledger.ContractID, in le
 	// Открытие вклада проверяет договор и предупреждениями: со взносом они не подтверждаются.
 	if len(blocking) > 0 || (len(warnings) > 0 && (!confirmWarnings || start != nil)) {
 		return ledger.Contract{}, nil, vs, nil
+	}
+	if draftVs, derr := moveDraftsToVendorBalance(ctx, tx, cur, in); derr != nil || len(draftVs) > 0 {
+		return ledger.Contract{}, nil, draftVs, derr
 	}
 	if id, err = writeContract(ctx, tx, id, cur, in); err != nil {
 		return ledger.Contract{}, nil, nil, err
@@ -378,18 +381,33 @@ func contractCheckViolations(ctx context.Context, q queryer, self ledger.Contrac
 	return append(append(vs, refVs...), accVs...), nil
 }
 
-// saveLockedContract изменяет договор cur после проведения открытия в транзакции tx: меняется только примечание, иначе
-// возвращаются нарушения ledger.LockedTermsViolations (запрещающие). Читает результат; транзакцию фиксирует вызывающий.
-func saveLockedContract(ctx context.Context, tx *sql.Tx, cur ledger.Contract,
-	in ledger.ContractInput) (ledger.Contract, []ledger.Violation, error) {
+// saveLockedContract изменяет договор cur после проведения открытия в транзакции tx: меняются только примечание и,
+// пока он не заблокирован (ledger.Contract.VendorBalanceAccountLocked), счет баланса договора с поставщиком, иначе
+// возвращаются нарушения ledger.LockedTermsViolations (запрещающие). Читает результат и подтвержденные предупреждения;
+// транзакцию фиксирует вызывающий.
+func saveLockedContract(ctx context.Context, tx *sql.Tx, cur ledger.Contract, in ledger.ContractInput,
+	confirmWarnings bool) (ledger.Contract, []ledger.Violation, []ledger.Violation, error) {
 	if vs := ledger.LockedTermsViolations(cur, in); len(vs) > 0 {
-		return ledger.Contract{}, vs, nil
+		return ledger.Contract{}, nil, vs, nil
+	}
+	var warnings []ledger.Violation
+	if vendorBalanceChanged(cur, in) {
+		vs, err := changeVendorBalanceAccount(ctx, tx, cur, in.Vendor.BalanceAccountID)
+		if err != nil {
+			return ledger.Contract{}, nil, nil, err
+		}
+		blocking, warns := ledger.SplitContractViolations(vs)
+		if len(blocking) > 0 || (len(warns) > 0 && !confirmWarnings) {
+			// Транзакция с нарушениями откатывается вызывающим.
+			return ledger.Contract{}, nil, vs, nil
+		}
+		warnings = warns
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE contract_table SET note = ? WHERE id = ?`, in.Note, int64(cur.ID)); err != nil {
-		return ledger.Contract{}, nil, fmt.Errorf("update note of contract %d: %w", cur.ID, err)
+		return ledger.Contract{}, nil, nil, fmt.Errorf("update note of contract %d: %w", cur.ID, err)
 	}
 	saved, err := getContract(ctx, tx, cur.ID)
-	return saved, nil, err
+	return saved, warnings, nil, err
 }
 
 // writeContract вставляет договор в состоянии «Черновик» (id == 0) или обновляет его значения (cur - договор до

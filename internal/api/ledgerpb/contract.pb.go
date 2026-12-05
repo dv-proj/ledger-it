@@ -927,7 +927,8 @@ func (x *ContractVendorTemplateLine) GetExpensed() bool {
 // ContractVendor - реквизиты договора вида "vendor".
 type ContractVendor struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Счет баланса - расчеты с поставщиком (раздел "Активы" или "Обязательства"); не меняется никогда.
+	// Счет баланса - расчеты с поставщиком (раздел "Активы" или "Обязательства"); меняется, пока не заблокирован
+	// (balance_account_locked).
 	BalanceAccount *AccountRef `protobuf:"bytes,1,opt,name=balance_account,json=balanceAccount,proto3" json:"balance_account,omitempty"`
 	// Счет издержек (раздел "Издержки"): расходы услуг и товаров "сразу в расход" поставки, счет расхода прочего платежа
 	// по умолчанию.
@@ -937,9 +938,11 @@ type ContractVendor struct {
 	// Шаблон строк поставки по порядку ввода.
 	Template []*ContractVendorTemplateLine `protobuf:"bytes,4,rep,name=template,proto3" json:"template,omitempty"`
 	// Ожидаемые затраты одной поставки - сумма строк шаблона (вычисляется, не хранится).
-	AmountSum     int64 `protobuf:"varint,5,opt,name=amount_sum,json=amountSum,proto3" json:"amount_sum,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AmountSum int64 `protobuf:"varint,5,opt,name=amount_sum,json=amountSum,proto3" json:"amount_sum,omitempty"`
+	// Счет баланса менять нельзя: у договора есть разнесенные операции с проводками или он закрыт.
+	BalanceAccountLocked bool `protobuf:"varint,6,opt,name=balance_account_locked,json=balanceAccountLocked,proto3" json:"balance_account_locked,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *ContractVendor) Reset() {
@@ -1005,6 +1008,13 @@ func (x *ContractVendor) GetAmountSum() int64 {
 		return x.AmountSum
 	}
 	return 0
+}
+
+func (x *ContractVendor) GetBalanceAccountLocked() bool {
+	if x != nil {
+		return x.BalanceAccountLocked
+	}
+	return false
 }
 
 // ContractVendorLineInput - строка шаблона или поставки при сохранении. item_id обязателен; qty и amount - не меньше
@@ -6274,14 +6284,15 @@ const file_contract_proto_rawDesc = "" +
 	"\x04item\x18\x02 \x01(\v2\x15.ledger.BatchLineItemR\x04item\x12\x10\n" +
 	"\x03qty\x18\x03 \x01(\x03R\x03qty\x12\x16\n" +
 	"\x06amount\x18\x04 \x01(\x03R\x06amount\x12\x1a\n" +
-	"\bexpensed\x18\x05 \x01(\bR\bexpensed\"\x9a\x02\n" +
+	"\bexpensed\x18\x05 \x01(\bR\bexpensed\"\xd0\x02\n" +
 	"\x0eContractVendor\x12;\n" +
 	"\x0fbalance_account\x18\x01 \x01(\v2\x12.ledger.AccountRefR\x0ebalanceAccount\x12;\n" +
 	"\x0fexpense_account\x18\x02 \x01(\v2\x12.ledger.AccountRefR\x0eexpenseAccount\x12/\n" +
 	"\blocation\x18\x03 \x01(\v2\x13.ledger.LocationRefR\blocation\x12>\n" +
 	"\btemplate\x18\x04 \x03(\v2\".ledger.ContractVendorTemplateLineR\btemplate\x12\x1d\n" +
 	"\n" +
-	"amount_sum\x18\x05 \x01(\x03R\tamountSum\"x\n" +
+	"amount_sum\x18\x05 \x01(\x03R\tamountSum\x124\n" +
+	"\x16balance_account_locked\x18\x06 \x01(\bR\x14balanceAccountLocked\"x\n" +
 	"\x17ContractVendorLineInput\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\x03R\x06itemId\x12\x10\n" +
 	"\x03qty\x18\x02 \x01(\x03R\x03qty\x12\x16\n" +

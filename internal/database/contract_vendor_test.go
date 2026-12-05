@@ -186,17 +186,10 @@ func TestVendorContractLocked(t *testing.T) {
 	env := newVendorEnv(t)
 	c, _, _ := env.svc.CreateContract(env.ctx, env.vendorIn(), false)
 	env.newOp(c, ledger.ContractOpOpen)
-	in := env.vendorIn()
-	in.Vendor.BalanceAccountID = env.pay
-	_, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantKeys(t, "draft with operations", vs, "vendor.balance_account_id="+ledger.KeyContractHasOperations)
 	c = env.postOp(c, ledger.ContractOpOpen)
-	in = env.vendorIn()
+	in := env.vendorIn()
 	in.Vendor.Template = in.Vendor.Template[:1]
-	_, vs, err = env.svc.UpdateContract(env.ctx, c.ID, in, false)
+	_, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,6 +205,46 @@ func TestVendorContractLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantKeys(t, "payment rule", vs, "rules[0].operation_id="+ledger.KeyRemindOperationInvalid)
+}
+
+// Счет баланса открытого договора меняется, пока нет разнесенных операций: строки черновиков переносятся на новый счет;
+// после разнесения платежа счет заблокирован.
+func TestVendorBalanceAccountChange(t *testing.T) {
+	env := newVendorEnv(t)
+	c := env.openVendor()
+	draft := env.payment(c, ledger.ContractOpPayment, 500, false)
+	update := func(account ledger.AccountID, confirm bool) []ledger.Violation {
+		t.Helper()
+		in := env.vendorIn()
+		in.Vendor.BalanceAccountID = account
+		_, vs, err := env.svc.UpdateContract(env.ctx, c.ID, in, confirm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return vs
+	}
+	field := "vendor.balance_account_id="
+	wantKeys(t, "empty", update(0, true), field+ledger.KeyContractVendorBalanceAccountRequired)
+	wantKeys(t, "expense account", update(env.vexp, true), field+ledger.KeyContractVendorAccountSameAsBalance,
+		field+ledger.KeyContractVendorBalanceAccountKind)
+	wantKeys(t, "draft payment account", update(env.pay, true), field+ledger.KeyContractVendorAccountSameAsBalance)
+	wantKeys(t, "kind warning", update(env.vexp2, false), field+ledger.KeyContractVendorBalanceAccountKind)
+	if got := env.contract(c.ID).Vendor.BalanceAccount.ID; got != env.vbal {
+		t.Fatalf("balance account after rejected updates = %d, want %d", got, env.vbal)
+	}
+
+	if vs := update(env.vstock, false); len(vs) > 0 {
+		t.Fatalf("change balance account: %+v", vs)
+	}
+	if got := env.contract(c.ID).Vendor.BalanceAccount.ID; got != env.vstock {
+		t.Fatalf("balance account = %d, want %d", got, env.vstock)
+	}
+	env.postP(draft.ID)
+	got := env.contract(c.ID)
+	if got.Balance != 500 || !got.VendorBalanceAccountLocked() {
+		t.Fatalf("balance = %d, locked = %v, want 500, true", got.Balance, got.VendorBalanceAccountLocked())
+	}
+	wantKeys(t, "posted", update(env.vbal, true), field+ledger.KeyContractTermsLocked)
 }
 
 // Поставка с оплатой равной сумме строк: товар на склад, товар «сразу в расход» - приход и списание на счет издержек,

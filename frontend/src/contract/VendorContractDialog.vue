@@ -28,7 +28,7 @@ const setExpenseAccount = (id: string): void => void (form.expenseAccount.value 
           <span :class="{negative: form.balance.value.debt}" data-test="vendor-balance">{{ form.balance.value.text }}</span>
         </FormField>
         <FormField v-slot="f" :label="form.tr('contract.vendor.field.balance_account')" :error="form.errors.value.balance_account" :hint="form.tr('contract.vendor.hint.balance_account')">
-          <PickerSelect :id="f.id" v-model="form.balanceAccount.value" state-key="account" :options="form.currencyAccounts.value" :empty-label="noneLabel" browsable :disabled="form.locked.value || form.termsLocked.value"
+          <PickerSelect :id="f.id" v-model="form.balanceAccount.value" state-key="account" :options="form.currencyAccounts.value" :empty-label="noneLabel" browsable :disabled="form.balanceAccountLocked.value"
                         :invalid="f.invalid" :described-by="f.describedBy" data-test="balance-account" @browse="browseAccount(setBalanceAccount)"/>
         </FormField>
         <FormField v-slot="f" :label="form.tr('contract.vendor.field.expense_account')" :error="form.errors.value.expense_account" :hint="form.tr('contract.vendor.hint.expense_account')">

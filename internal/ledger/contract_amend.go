@@ -169,7 +169,8 @@ func ContractAmendInputViolations(c Contract, dateTime int64, terms ContractTerm
 // LockedTermsViolations возвращает нарушения изменения договора cur после проведения открытия (состояние не
 // «Черновик»): кроме примечания ничего не меняется - условия меняет операция «Изменение условий», а набор аналитик, вид,
 // валюта, дата начала, счет вклада и счет кредита не меняются никогда. Нулевые набор аналитик, вид и валюта, а также не
-// заданные блоки вклада, работы и кредита считаются неизменными.
+// заданные блоки вклада, работы и кредита считаются неизменными. Счет баланса договора с поставщиком меняется, пока не
+// заблокирован (Contract.VendorBalanceAccountLocked).
 func LockedTermsViolations(cur Contract, in ContractInput) []Violation {
 	if cur.State.ID == ContractDraft {
 		return nil

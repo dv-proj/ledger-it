@@ -129,7 +129,7 @@ export const vendorContract = (id: string, over: Partial<Contract> = {}): Contra
   kind: vendorKind, balance: '-10000',
   vendor: {
     balance_account: {id: '4', full_code: '20', name: 'Bank'}, expense_account: {id: '2', full_code: '10~01', name: 'Cash'},
-    location: {id: '1', code: 'W1', name: 'Main warehouse'}, template: [vendorLine('1')], amount_sum: '1050',
+    location: {id: '1', code: 'W1', name: 'Main warehouse'}, template: [vendorLine('1')], amount_sum: '1050', balance_account_locked: false,
   },
   ...over,
 })

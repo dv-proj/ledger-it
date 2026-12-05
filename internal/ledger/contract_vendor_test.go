@@ -219,6 +219,11 @@ func TestVendorTerms(t *testing.T) {
 	locked := c.Input()
 	locked.Vendor.Template = nil
 	locked.Vendor.BalanceAccountID = 11
+	// Без разнесенных операций счет баланса открытого договора меняется.
+	if got := contractKeys(LockedTermsViolations(c, locked)); !reflect.DeepEqual(got, []string{"vendor.template=" + KeyContractTermsLocked}) {
+		t.Errorf("locked without posted operations = %v", got)
+	}
+	c.HasPostedLedgerOperations = true
 	if got := contractKeys(LockedTermsViolations(c, locked)); !reflect.DeepEqual(got, []string{
 		"vendor.balance_account_id=" + KeyContractTermsLocked, "vendor.template=" + KeyContractTermsLocked}) {
 		t.Errorf("locked = %v", got)

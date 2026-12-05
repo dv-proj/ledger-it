@@ -179,6 +179,8 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   const locked = computed(() => !!current.value?.has_operations)
   // После открытия условия меняются только операцией «Изменение условий»: в диалоге меняются примечание и напоминания
   const termsLocked = computed(() => !!current.value && current.value.state?.id !== 'draft')
+  // Счет баланса договора с поставщиком: блокировку (и после открытия) определяет backend
+  const balanceAccountLocked = computed(() => !!current.value?.vendor?.balance_account_locked)
   // «Изменить условия» - у открытого договора
   const canAmend = computed(() => current.value?.state?.id === 'open')
 
@@ -352,7 +354,7 @@ export function useContractForm(edited: Contract | undefined, newKind = '') {
   }
 
   return {
-    current, kind: kindValue, kindLabel, analyticSet, currency, dateStart, dateEnd, note, locked, termsLocked, canAmend, stateLabel, busy, errors, generalError, tr, clear,
+    current, kind: kindValue, kindLabel, analyticSet, currency, dateStart, dateEnd, note, locked, termsLocked, balanceAccountLocked, canAmend, stateLabel, busy, errors, generalError, tr, clear,
     rate, capitalization, depositAccount, interestAccount, payoutAccount, isDeposit, accounts, remindOperationChoices, ruleOperationChoices, ruleLocked, rules,
     startAmount, startAccount, startOpen, canStart,
     salary, incomeAccount, isWork, amount, paymentsCount, repaymentKind, repaymentKindChoices, loanAccount, paymentAccount, revolving, isLoan, currencyMark, digits,

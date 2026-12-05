@@ -741,7 +741,8 @@ func contractToProto(c ledger.Contract) *ledgerpb.Contract {
 	if v := c.Vendor; v != nil {
 		res.Vendor = &ledgerpb.ContractVendor{BalanceAccount: accountRefToProto(v.BalanceAccount.AccountRef),
 			ExpenseAccount: accountRefToProto(v.ExpenseAccount.AccountRef), Location: locationRefToProto(v.Location),
-			Template: vendorTemplateToProto(v.Template), AmountSum: int64(v.AmountSum())}
+			Template: vendorTemplateToProto(v.Template), AmountSum: int64(v.AmountSum()),
+			BalanceAccountLocked: c.VendorBalanceAccountLocked()}
 	}
 	return res
 }

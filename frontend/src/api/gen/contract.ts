@@ -158,7 +158,10 @@ export interface ContractVendorTemplateLine {
 
 /** ContractVendor - реквизиты договора вида "vendor". */
 export interface ContractVendor {
-  /** Счет баланса - расчеты с поставщиком (раздел "Активы" или "Обязательства"); не меняется никогда. */
+  /**
+   * Счет баланса - расчеты с поставщиком (раздел "Активы" или "Обязательства"); меняется, пока не заблокирован
+   * (balance_account_locked).
+   */
   balance_account:
     | AccountRef
     | undefined;
@@ -177,6 +180,8 @@ export interface ContractVendor {
   template: ContractVendorTemplateLine[];
   /** Ожидаемые затраты одной поставки - сумма строк шаблона (вычисляется, не хранится). */
   amount_sum: string;
+  /** Счет баланса менять нельзя: у договора есть разнесенные операции с проводками или он закрыт. */
+  balance_account_locked: boolean;
 }
 
 /**
@@ -1502,6 +1507,11 @@ export const ContractVendor: MessageFns<ContractVendor> = {
         : isSet(object.amount_sum)
         ? globalThis.String(object.amount_sum)
         : "0",
+      balance_account_locked: isSet(object.balanceAccountLocked)
+        ? globalThis.Boolean(object.balanceAccountLocked)
+        : isSet(object.balance_account_locked)
+        ? globalThis.Boolean(object.balance_account_locked)
+        : false,
     };
   },
 
@@ -1521,6 +1531,9 @@ export const ContractVendor: MessageFns<ContractVendor> = {
     }
     if (message.amount_sum !== "0") {
       obj.amountSum = message.amount_sum;
+    }
+    if (message.balance_account_locked !== false) {
+      obj.balanceAccountLocked = message.balance_account_locked;
     }
     return obj;
   },

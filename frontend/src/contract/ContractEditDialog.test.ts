@@ -7,7 +7,7 @@ import {useEnums} from '@/enums/store'
 import {setLanguage} from '@/i18n'
 import {useShell} from '@/shell/store'
 import ContractEditDialog from './ContractEditDialog.vue'
-import {contract, analyticSets, depositContract, exchangeAccounts, kinds, loanContract, operations, repaymentKinds, revolvingContract, settings, states, usd, uzs, violation} from './testData'
+import {contract, analyticSets, depositContract, exchangeAccounts, kinds, loanContract, operations, repaymentKinds, revolvingContract, settings, states, usd, uzs, vendorContract, violation} from './testData'
 
 vi.mock('@/api/shell')
 vi.mock('@/api/rpc', () => ({
@@ -567,5 +567,15 @@ describe('ContractEditDialog: work, loan and locked terms', () => {
     expect(field(open, 'loan-revolving').attributes('disabled')).toBeDefined()
     expect((field(open, 'loan-revolving').element as HTMLInputElement).checked).toBe(true)
     expect(label(open, 'loan-amount')).toBe('Limit')
+  })
+
+  it('locks the vendor balance account only when the backend says so', async () => {
+    const free = vendorContract('6')
+    const locked = vendorContract('7', {vendor: {...free.vendor!, balance_account_locked: true}})
+    for (const [c, disabled] of [[free, false], [locked, true]] as const) {
+      const w = await mountDialog(c, 'vendor')
+      expect(field(w, 'balance-account').attributes('disabled') !== undefined).toBe(disabled)
+      expect(field(w, 'expense-account').attributes('disabled')).toBeDefined()
+    }
   })
 })

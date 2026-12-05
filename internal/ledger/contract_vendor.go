@@ -89,7 +89,8 @@ type ContractVendorLineInput struct {
 // ContractVendor - реквизиты договора вида «С поставщиком» (contract_vendor). Счета вместе с валютой (в валюте
 // договора).
 type ContractVendor struct {
-	// BalanceAccount - счет баланса (расчеты с поставщиком): не меняется никогда, когда у договора есть операции.
+	// BalanceAccount - счет баланса (расчеты с поставщиком): не меняется, когда он заблокирован
+	// (Contract.VendorBalanceAccountLocked).
 	BalanceAccount InventAccount
 	// ExpenseAccount - счет издержек: расходы услуг и товаров «сразу в расход», счет расхода прочего платежа по
 	// умолчанию.
@@ -249,8 +250,7 @@ func ContractVendorInputViolations(in ContractInput) []Violation {
 	}
 	var vs []Violation
 	if in.Vendor.BalanceAccountID == 0 {
-		vs = append(vs, contractViolation(FieldContractVendorBalanceAccount, KeyContractVendorBalanceAccountRequired,
-			"vendor balance account is required", nil))
+		vs = append(vs, ContractVendorBalanceAccountRequired())
 	}
 	return append(vs, vendorTermsViolations(in.Vendor.ExpenseAccountID, in.Vendor.Template)...)
 }
@@ -413,6 +413,12 @@ func ContractVendorLocationUnknown(field string, id LocationID) Violation {
 	return idViolation(field, KeyContractVendorLocationUnknown, int64(id), fmt.Sprintf("unknown location %d", id))
 }
 
+// ContractVendorBalanceAccountRequired создает нарушение "счет баланса не выбран".
+func ContractVendorBalanceAccountRequired() Violation {
+	return contractViolation(FieldContractVendorBalanceAccount, KeyContractVendorBalanceAccountRequired,
+		"vendor balance account is required", nil)
+}
+
 // ContractVendorBalanceAccountKindInvalid создает предупреждение "счет баланса не из разделов «Активы» и «Обязательства»".
 func ContractVendorBalanceAccountKindInvalid(id AccountID) Violation {
 	return idViolation(FieldContractVendorBalanceAccount, KeyContractVendorBalanceAccountKind, int64(id),
@@ -461,6 +467,12 @@ func vendorLineInputs(lines []ContractVendorLine) []ContractVendorLineInput {
 	return res
 }
 
+// VendorBalanceAccountLocked сообщает, что счет баланса договора с поставщиком менять нельзя: у договора есть
+// разнесенные операции с проводками или он закрыт.
+func (c Contract) VendorBalanceAccountLocked() bool {
+	return c.HasPostedLedgerOperations || c.State.ID == ContractClosed
+}
+
 // vendorKindSpec - поведение вида «С поставщиком» (см. contractKindSpec).
 var vendorKindSpec = contractKindSpec{
 	id: ContractKindVendor,
@@ -479,9 +491,9 @@ var vendorKindSpec = contractKindSpec{
 		}
 	},
 	inputViolations: ContractVendorInputViolations,
-	// Баланс договора с поставщиком считается по счету баланса: с операциями его менять нельзя.
+	// Баланс договора с поставщиком считается по счету баланса: с разнесенными операциями его менять нельзя.
 	lockedFieldViolations: func(cur Contract, in ContractInput) []Violation {
-		if cur.Vendor == nil || in.Vendor == nil {
+		if cur.Vendor == nil || in.Vendor == nil || !cur.VendorBalanceAccountLocked() {
 			return nil
 		}
 		return balanceAccountLocked(cur.ID, FieldContractVendorBalanceAccount, cur.Vendor.BalanceAccount.ID, in.Vendor.BalanceAccountID)
@@ -491,7 +503,7 @@ var vendorKindSpec = contractKindSpec{
 		if v == nil || c == nil {
 			return
 		}
-		lock(v.BalanceAccountID != c.BalanceAccount.ID, FieldContractVendorBalanceAccount)
+		lock(v.BalanceAccountID != c.BalanceAccount.ID && cur.VendorBalanceAccountLocked(), FieldContractVendorBalanceAccount)
 		lock(v.ExpenseAccountID != c.ExpenseAccount.ID, FieldContractVendorExpenseAccount)
 		lock(v.LocationID != c.Location.ID, FieldContractVendorLocation)
 		lock(!slices.Equal(v.Template, vendorLineInputs(c.Template)), FieldContractVendorTemplate)

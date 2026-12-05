@@ -304,6 +304,9 @@ type Contract struct {
 	Note        string
 	// HasOperations - у договора есть операции (история и выплаты): вид и валюту менять, а договор удалять нельзя.
 	HasOperations bool
+	// HasPostedLedgerOperations - у договора есть разнесенные операции с проводками главной книги (открытие, закрытие и
+	// изменение условий их не имеют): счет баланса договора с поставщиком менять нельзя.
+	HasPostedLedgerOperations bool
 	// Deposit - параметры вклада; nil у договоров других видов.
 	Deposit *ContractDeposit
 	// Work - реквизиты трудового договора; nil у договоров других видов.

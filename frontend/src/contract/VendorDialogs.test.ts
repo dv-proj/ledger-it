@@ -159,8 +159,9 @@ describe('vendor contract dialogs', () => {
       expect(lineRow(w).find('.cell-error').exists()).toBe(false)
     })
 
-    it('shows the balance of a saved contract, highlights a debt and locks the balance account once there are operations', async () => {
-      const w = await mountContract(vendorContract('1', {state: states[0], has_operations: true}))
+    it('shows the balance of a saved contract, highlights a debt and locks the balance account by the backend flag', async () => {
+      const base = vendorContract('1', {state: states[0], has_operations: true})
+      const w = await mountContract({...base, vendor: {...base.vendor!, balance_account_locked: true}})
       expect(field(w, 'vendor-balance').text()).toBe('100,00 $ (debt)')
       expect(field(w, 'vendor-balance').classes()).toContain('negative')
       expect(field(w, 'balance-account').attributes('disabled')).toBeDefined()
